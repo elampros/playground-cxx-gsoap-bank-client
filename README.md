@@ -29,7 +29,7 @@ https://api.sondahub.com/soap/bank · session: 1 write kept
 ## Build and run
 
 Needs gSOAP 2.8 with SSL (`wsdl2h`, `soapcpp2`, `libgsoapssl++`), OpenSSL,
-zlib, json-c and CMake 3.14+.
+zlib, json-c and CMake 3.16+.
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug

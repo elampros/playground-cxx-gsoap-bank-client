@@ -5,7 +5,7 @@
 #   bank_services  use cases, written against BankGateway only
 #   bank_cli       menus and screens, written against the services only
 #   bank-client    the executable: configuration and wiring
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.16)  # GIT_SUBMODULES "" means none from 3.16
 project(gsoap_bank_play1 VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 11)
@@ -46,7 +46,10 @@ FetchContent_Declare(jsonw
     GIT_TAG        bc493cfbd4207a4ddb224d01c4a5b78774f63d11)
 FetchContent_Declare(appconfig
     GIT_REPOSITORY https://github.com/elampros/app-config-cxx.git
-    GIT_TAG        v0.2.0)
+    GIT_TAG        v0.2.0
+    # Its submodule is jsonw again, by an SSH URL that a machine without a
+    # GitHub key (CI) cannot clone. We bring jsonw ourselves, above.
+    GIT_SUBMODULES "")
 # jsonw first: appconfig uses the jsonw target when one already exists.
 FetchContent_MakeAvailable(jsonw)
 FetchContent_MakeAvailable(appconfig)
