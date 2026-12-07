@@ -30,8 +30,26 @@ public:
         require(value.hasValue(), field, "is required");
     }
 
+    /// A field the operation does not change: refused when present.
+    template <class T>
+    void forbid(const Nullable<T>& value, const std::string& field,
+                const std::string& reason = "cannot be changed") {
+        require(!value.hasValue(), field, reason);
+    }
+
+    /// Present means "change it", and it cannot be changed to nothing.
+    void notBlank(const Nullable<std::string>& value, const std::string& field) {
+        if (value) { require(!value->empty(), field, "cannot be empty"); }
+    }
+
     void requireOneOf(const Nullable<std::string>& value, const std::vector<std::string>& allowed,
                       const std::string& field);
+    void requireEmail(const Nullable<std::string>& value, const std::string& field);
+    void requireIsoDate(const Nullable<std::string>& value, const std::string& field);
+    void requireTimestamp(const Nullable<std::string>& value, const std::string& field);
+    void requireCurrency(const Nullable<std::string>& value, const std::string& field);
+    void requireMoney(const Nullable<double>& value, const std::string& field);   // <= 2 decimals
+    void requireAtLeast(const Nullable<double>& value, double lowest, const std::string& field);
 
     bool ok() const { return errors_.empty(); }
     const std::vector<FieldError>& errors() const { return errors_; }
@@ -44,6 +62,21 @@ private:
 };
 
 void requirePositiveId(Id id, const std::string& field);
+
+/// Throws ValidationError("nothing to change") when `changed` is false.
+void requireSomeChange(bool changed);
+
+inline bool anyPresent() { return false; }
+
+/// True when at least one of the fields is present.
+template <class T, class... Rest>
+bool anyPresent(const Nullable<T>& first, const Rest&... rest) {
+    return first.hasValue() || anyPresent(rest...);
+}
+
+bool isCurrencyCode(const std::string& text);
+bool hasAtMostTwoDecimals(double amount);
+std::string idText(Id id);
 
 } // namespace services
 } // namespace bank

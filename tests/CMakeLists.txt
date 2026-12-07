@@ -11,7 +11,8 @@ add_executable(bank_unit_tests
     TestMain.cpp
     unit/CoreTests.cpp
     unit/ServiceTests.cpp
-    unit/CliTests.cpp)
+    unit/CliTests.cpp
+    unit/WriteTests.cpp)
 target_include_directories(bank_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(bank_unit_tests PRIVATE bank_cli)
 target_compile_options(bank_unit_tests PRIVATE ${BANK_WARNINGS})

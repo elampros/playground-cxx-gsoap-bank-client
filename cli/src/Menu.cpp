@@ -76,6 +76,7 @@ void reportError(Console& console, const std::exception& error) {
     case ErrorCategory::Conflict:      console.error("Conflict: " + std::string(error.what())); break;
     case ErrorCategory::Precondition:  console.error("Refused: " + std::string(error.what())); break;
     case ErrorCategory::Unauthorized:  console.error("Not allowed: " + std::string(error.what())); break;
+    case ErrorCategory::RateLimited:   console.error("Too many requests: " + std::string(error.what())); break;
     case ErrorCategory::Transport:
     case ErrorCategory::Timeout:       console.error("Cannot reach the bank: " + std::string(error.what())); break;
     case ErrorCategory::Protocol:      console.error("The bank answered something unreadable: " + std::string(error.what())); break;

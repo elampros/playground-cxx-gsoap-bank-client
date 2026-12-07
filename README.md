@@ -55,7 +55,27 @@ Menus are numbered; `0` goes back. Lists page through the service's data:
 | `42`             | open record 42                                               |
 
 A record opens with links to what it relates to (a customer's accounts, an
-account's transactions and cards, a transfer's accounts ...).
+account's transactions and cards, a transfer's accounts ...) and with what can
+be done to it: `e` edit, `d` delete, and per kind `x` close an account, `b`
+block a card, `r` reverse a transaction, `i` issue a card, `r` record a
+transaction on an account.
+
+Editing shows each current value; Enter keeps it. Only what you change is
+sent, after a "before → after" confirmation. Deleting asks you to type the id.
+
+### The rules
+
+The service itself checks little (it will set a balance or delete a customer
+who holds accounts), so the services hold the bank's rules:
+
+| record      | create                                         | change                                              | delete                         |
+|-------------|------------------------------------------------|-----------------------------------------------------|--------------------------------|
+| customer    | name, email required; formats checked          | the same checks; name/email cannot be emptied       | only without accounts          |
+| account     | customer, type required; ISO currency          | nickname, status, interest, credit limit (credit only); never balances; closes only at zero; closed is final | only closed, without cards |
+| card        | to the account's holder; credit card needs a credit account; defaults: holder's name, 4-year expiry, active | status, daily limit, contactless, holder name; lost/expired never active again | only when not active (block first) |
+| transaction | on an active account; account's currency; card must be on the account; booked now by default | description, merchant, category; reverse a posted one | only pending                   |
+| transfer    | both accounts active, same currency, enough available | description only                              | only pending or failed         |
+| FX rate     | new pair only; BASE/QUOTE; bid ≤ rate ≤ ask    | rate, bid, ask, 24h change; as_of becomes now       | yes                            |
 
 **About writes.** The service is a test server: it never stores what you
 write. It answers each write with a session token carrying every change so far,
@@ -73,8 +93,9 @@ soap/                     bank_soap: the only place gSOAP exists
   include/bank/soap/        SoapGateway.hpp: makeSoapGateway(options) -> BankGateway (no gSOAP in it)
   src/                      SoapClient (context, TLS, session token, fault -> exception),
                             Mapping (generated types <-> DTOs), SoapGateway (6 entities x 5 ops)
-services/                 bank_services: use cases over BankGateway (validation, transfers, FX)
-cli/                      bank_cli: Console, Menu, ListBrowser, Views, BankApp
+services/                 bank_services: one service per record kind, with the rules above
+cli/                      bank_cli: Console, Menu, ListBrowser, Editing, Views,
+                            BankApp (menus) + one *Screens.cpp per record kind
 app/                      bank-client: settings (app-config-cxx) and wiring
 tests/                    unit (fake gateway), soap (mapping), live, isolation check
 ```
@@ -93,8 +114,9 @@ links `bank_soap`.
   turn failures into `bank::Error`, keep the new token, copy the answer out, free
   all gSOAP memory. No DTO points into gSOAP memory.
 - A `ServiceFault` becomes `ValidationError` (with the per-field errors),
-  `NotFoundError`, `ConflictError`, `PreconditionError` ...; network and TLS
-  problems become `TransportError` / `TimeoutError`.
+  `NotFoundError`, `ConflictError`, `PreconditionError` ...; HTTP 429 becomes
+  `RateLimitedError`; network and TLS problems become `TransportError` /
+  `TimeoutError`.
 - Absent fields are left out of requests, not sent as `xsi:nil`, so an update
   changes only what it carries.
 
@@ -125,9 +147,10 @@ links `bank_soap`.
 - [app-config-cxx](https://github.com/elampros/app-config-cxx) and
   [jsonw](https://github.com/elampros/jsonw): the settings file (FetchContent, pinned).
 
-## Not yet
+## Notes
 
-Phase 1 covers browsing everything plus creating customers, accounts and
-transfers. The gateway already implements all 30 operations; what is left is
-services and screens for update/delete, and for creating cards, transactions
-and FX rates.
+- The public service rate-limits (HTTP 429, Cloudflare). The client says so
+  and the menu stays usable; wait a minute and retry.
+- Server-set fields the test service leaves empty on new records (a new
+  card's masked number, a new transaction's reference and balance after) show
+  as `-`; the client does not invent them.

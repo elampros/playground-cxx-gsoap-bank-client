@@ -148,3 +148,52 @@ BANK_TEST(App, refusedTransferIsExplained) {
     BANK_CHECK(contains(out, "Refused: insufficient funds"));
     BANK_CHECK(gateway.transferStore.created.empty());
 }
+
+// ---------------------------------------------------------------- phase 2 screens
+
+BANK_TEST(App, editSendsOnlyWhatChanged) {
+    test::FakeGateway gateway;
+    gateway.customerStore.put(customer(3, "Clara Romero"));
+    // Customers > Edit > 3 > name keep, email keep, phone new, rest keep > y > back > exit
+    const std::string out =
+        runScript(gateway, "1\n5\n3\n\n\n+30 210 1234567\n\n\n\n\n\ny\n0\n0\n");
+    BANK_REQUIRE_EQUAL(gateway.customerStore.updated.size(), static_cast<std::size_t>(1));
+    const Customer& sent = gateway.customerStore.updated[0].second;
+    BANK_CHECK_EQUAL(sent.phone.valueOr(""), std::string("+30 210 1234567"));
+    BANK_CHECK(sent.name.isNull());
+    BANK_CHECK(sent.email.isNull());
+    BANK_CHECK(contains(out, "Phone : -  \xE2\x86\x92  +30 210 1234567"));
+}
+
+BANK_TEST(App, editWithNoChangeSendsNothing) {
+    test::FakeGateway gateway;
+    gateway.customerStore.put(customer(3, "Clara Romero"));
+    const std::string out = runScript(gateway, "1\n5\n3\n\n\n\n\n\n\n\n\n0\n0\n");
+    BANK_CHECK(gateway.customerStore.updated.empty());
+    BANK_CHECK(contains(out, "Nothing changed."));
+}
+
+BANK_TEST(App, deleteNeedsTheIdTyped) {
+    test::FakeGateway gateway;
+    gateway.customerStore.put(customer(3, "Clara Romero"));
+    // Customers > Delete > 3 > "y" is not the id: kept
+    runScript(gateway, "1\n6\n3\ny\n0\n0\n");
+    BANK_CHECK(gateway.customerStore.removed.empty());
+    // ... and typing 3 deletes
+    runScript(gateway, "1\n6\n3\n3\n0\n0\n");
+    BANK_CHECK_EQUAL(gateway.customerStore.removed.size(), static_cast<std::size_t>(1));
+}
+
+BANK_TEST(App, recordDetailActionsReachTheScreens) {
+    test::FakeGateway gateway;
+    Card blocked;
+    blocked.id = Id(7);
+    blocked.accountId = Id(2);
+    blocked.status = std::string("active");
+    gateway.cardStore.put(blocked);
+    // Cards > Show 7 > b (block) > y > Enter (back) > back > exit
+    const std::string out = runScript(gateway, "3\n2\n7\nb\ny\n\n0\n0\n");
+    BANK_REQUIRE_EQUAL(gateway.cardStore.updated.size(), static_cast<std::size_t>(1));
+    BANK_CHECK_EQUAL(gateway.cardStore.updated[0].second.status.valueOr(""), std::string("blocked"));
+    BANK_CHECK(contains(out, "Card 7 is blocked."));
+}

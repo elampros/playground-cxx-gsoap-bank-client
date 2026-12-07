@@ -9,11 +9,6 @@ namespace services {
 
 namespace {
 
-bool hasAtMostTwoDecimals(double amount) {
-    const double cents = amount * 100.0;
-    return std::fabs(cents - std::floor(cents + 0.5)) < 1e-6;
-}
-
 std::string money(double amount, const std::string& currency) {
     std::ostringstream out;
     out << std::fixed << std::setprecision(2) << amount << " " << currency;
@@ -67,6 +62,44 @@ Transfer TransferService::transfer(const TransferRequest& request) {
         draft.description = request.description;
     }
     return gateway().create(draft);
+}
+
+Transfer TransferService::update(Id id, const Transfer& changes) {
+    requirePositiveId(id, "id");
+    requireSomeChange(anyPresent(changes.description, changes.fromAccountId, changes.toAccountId,
+                                 changes.amount, changes.currency, changes.status,
+                                 changes.scheduledFor, changes.executedAt,
+                                 changes.debitTransactionId, changes.creditTransactionId));
+    Validator check;
+    const std::string money = "cannot be changed: make a new transfer";
+    check.forbid(changes.fromAccountId, "from_account_id", money);
+    check.forbid(changes.toAccountId, "to_account_id", money);
+    check.forbid(changes.amount, "amount", money);
+    check.forbid(changes.currency, "currency", money);
+    check.forbid(changes.scheduledFor, "scheduled_for", money);
+    check.forbid(changes.status, "status", "is set by the bank");
+    check.forbid(changes.executedAt, "executed_at", "is set by the bank");
+    check.forbid(changes.debitTransactionId, "debit_transaction_id", "is set by the bank");
+    check.forbid(changes.creditTransactionId, "credit_transaction_id", "is set by the bank");
+    check.throwIfAny("the transfer cannot be changed");
+
+    gateway().get(id);
+
+    Transfer clean;
+    clean.description = changes.description;
+    return gateway().update(id, clean);
+}
+
+Transfer TransferService::remove(Id id) {
+    requirePositiveId(id, "id");
+    const Transfer current = gateway().get(id);
+    const std::string status = current.status.valueOr("");
+    if (status != "pending" && status != "failed") {
+        throw ConflictError("conflict", "transfer " + idText(id) + " is " +
+                                            (status.empty() ? std::string("done") : status) +
+                                            ": it moved money and stays on record");
+    }
+    return gateway().remove(id);
 }
 
 } // namespace services

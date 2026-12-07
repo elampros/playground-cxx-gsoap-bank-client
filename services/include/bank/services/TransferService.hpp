@@ -28,6 +28,13 @@ public:
     /// is a PreconditionError raised before anything is sent.
     Transfer transfer(const TransferRequest& request);
 
+    /// Changes the description, the only part of a transfer that is not money.
+    Transfer update(Id id, const Transfer& changes);
+
+    /// Deletes a pending or failed transfer. A completed one moved money: it
+    /// stays.
+    Transfer remove(Id id);
+
 private:
     EntityGateway<Account>& accounts_;
 };

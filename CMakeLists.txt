@@ -46,10 +46,12 @@ FetchContent_MakeAvailable(appconfig)
 # ---------------------------------------------------------------------------
 add_library(bank_core STATIC
     include/bank/BankGateway.hpp
+    include/bank/Clock.hpp
     include/bank/Dto.hpp
     include/bank/Enums.hpp
     include/bank/Error.hpp
     include/bank/Nullable.hpp
+    src/Clock.cpp
     src/Enums.cpp
     src/Error.cpp)
 target_include_directories(bank_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

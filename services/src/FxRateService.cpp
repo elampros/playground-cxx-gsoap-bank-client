@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 
 namespace bank {
 namespace services {
@@ -68,6 +69,86 @@ Conversion FxRateService::convert(double amount, const std::string& fromCode,
     conversion.asOf = rate->asOf;
     conversion.result = amount * conversion.rate;
     return conversion;
+}
+
+namespace {
+
+void checkSpread(Validator& check, const Nullable<double>& rate, const Nullable<double>& bid,
+                 const Nullable<double>& ask) {
+    if (rate) { check.require(*rate > 0, "rate", "must be more than zero"); }
+    if (bid) { check.require(*bid > 0, "bid", "must be more than zero"); }
+    if (ask) { check.require(*ask > 0, "ask", "must be more than zero"); }
+    if (bid && ask) { check.require(*bid <= *ask, "bid", "cannot be above the ask"); }
+    if (bid && rate) { check.require(*bid <= *rate, "bid", "cannot be above the rate"); }
+    if (ask && rate) { check.require(*rate <= *ask, "ask", "cannot be below the rate"); }
+}
+
+} // namespace
+
+FxRate FxRateService::quote(const FxRate& draft) {
+    FxRate clean;
+    if (draft.base) { clean.base = upper(*draft.base); }
+    if (draft.quote) { clean.quote = upper(*draft.quote); }
+
+    Validator check;
+    check.requirePresent(clean.base, "base");
+    check.requirePresent(clean.quote, "quote");
+    check.requirePresent(draft.rate, "rate");
+    check.requireCurrency(clean.base, "base");
+    check.requireCurrency(clean.quote, "quote");
+    if (clean.base && clean.quote) {
+        check.require(*clean.base != *clean.quote, "quote", "must differ from the base");
+    }
+    checkSpread(check, draft.rate, draft.bid, draft.ask);
+    check.requireTimestamp(draft.asOf, "as_of");
+    check.throwIfAny("the rate cannot be quoted");
+
+    if (findPair(*clean.base, *clean.quote)) {
+        throw ConflictError("conflict", *clean.base + "/" + *clean.quote +
+                                            " is already quoted: update that rate instead");
+    }
+
+    clean.pair = *clean.base + "/" + *clean.quote;
+    clean.rate = draft.rate;
+    clean.bid = draft.bid;
+    clean.ask = draft.ask;
+    clean.change24hPct = draft.change24hPct;
+    std::time_t asOf = clock_();
+    if (draft.asOf) { parseTimestamp(*draft.asOf, asOf); }
+    clean.asOf = toTimestamp(asOf);
+    return gateway().create(clean);
+}
+
+FxRate FxRateService::update(Id id, const FxRate& changes) {
+    requirePositiveId(id, "id");
+    requireSomeChange(anyPresent(changes.rate, changes.bid, changes.ask, changes.change24hPct,
+                                 changes.pair, changes.base, changes.quote, changes.asOf));
+    Validator check;
+    const std::string newPair = "cannot be changed: quote a new pair";
+    check.forbid(changes.pair, "pair", newPair);
+    check.forbid(changes.base, "base", newPair);
+    check.forbid(changes.quote, "quote", newPair);
+    check.forbid(changes.asOf, "as_of", "is the time of the update");
+    check.throwIfAny("the rate cannot be changed");
+
+    const FxRate current = gateway().get(id);
+    checkSpread(check, changes.rate ? changes.rate : current.rate,
+                changes.bid ? changes.bid : current.bid, changes.ask ? changes.ask : current.ask);
+    check.throwIfAny("the rate cannot be changed");
+
+    FxRate clean;
+    clean.rate = changes.rate;
+    clean.bid = changes.bid;
+    clean.ask = changes.ask;
+    clean.change24hPct = changes.change24hPct;
+    clean.asOf = toTimestamp(clock_());
+    return gateway().update(id, clean);
+}
+
+FxRate FxRateService::remove(Id id) {
+    requirePositiveId(id, "id");
+    gateway().get(id);
+    return gateway().remove(id);
 }
 
 } // namespace services

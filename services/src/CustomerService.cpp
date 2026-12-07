@@ -1,8 +1,5 @@
 #include "bank/services/CustomerService.hpp"
 
-#include <cctype>
-#include <sstream>
-
 #include "bank/Enums.hpp"
 
 namespace bank {
@@ -10,21 +7,27 @@ namespace services {
 
 namespace {
 
-bool looksLikeEmail(const std::string& text) {
-    const std::string::size_type at = text.find('@');
-    return at != std::string::npos && at > 0 && text.find('.', at) != std::string::npos &&
-           text.find(' ') == std::string::npos && text[text.size() - 1] != '.';
+/// The checks every present field must pass, on create and on update.
+void checkFields(Validator& check, const Customer& customer) {
+    check.notBlank(customer.name, "name");
+    check.notBlank(customer.email, "email");
+    check.requireEmail(customer.email, "email");
+    check.requireIsoDate(customer.dateOfBirth, "date_of_birth");
+    check.requireOneOf(customer.segment, enums::customerSegments(), "segment");
+    check.requireOneOf(customer.kycStatus, enums::customerKycStatuses(), "kyc_status");
+    if (customer.riskScore) {
+        check.require(*customer.riskScore >= 0 && *customer.riskScore <= 100, "risk_score",
+                      "must be between 0 and 100");
+    }
 }
 
-bool looksLikeIsoDate(const std::string& text) {
-    if (text.size() != 10 || text[4] != '-' || text[7] != '-') { return false; }
-    for (std::size_t index = 0; index < text.size(); ++index) {
-        if (index == 4 || index == 7) { continue; }
-        if (!std::isdigit(static_cast<unsigned char>(text[index]))) { return false; }
-    }
-    const int month = std::atoi(text.substr(5, 2).c_str());
-    const int day = std::atoi(text.substr(8, 2).c_str());
-    return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+/// What the server sets is never sent.
+Customer withoutServerFields(const Customer& customer) {
+    Customer clean = customer;
+    clean.id = null;
+    clean.createdAt = null;
+    clean.updatedAt = null;
+    return clean;
 }
 
 } // namespace
@@ -33,34 +36,42 @@ Customer CustomerService::create(const Customer& draft) {
     Validator check;
     check.requirePresent(draft.name, "name");
     check.requirePresent(draft.email, "email");
-    if (draft.email && !draft.email->empty()) {
-        check.require(looksLikeEmail(*draft.email), "email", "is not an email address");
-    }
-    if (draft.dateOfBirth) {
-        check.require(looksLikeIsoDate(*draft.dateOfBirth), "date_of_birth",
-                      "must be a date as YYYY-MM-DD");
-    }
-    check.requireOneOf(draft.segment, enums::customerSegments(), "segment");
-    check.requireOneOf(draft.kycStatus, enums::customerKycStatuses(), "kyc_status");
-    if (draft.riskScore) {
-        check.require(*draft.riskScore >= 0 && *draft.riskScore <= 100, "risk_score",
-                      "must be between 0 and 100");
-    }
+    checkFields(check, draft);
     check.throwIfAny("the customer cannot be created");
+    return gateway().create(withoutServerFields(draft));
+}
 
-    Customer clean = draft;
-    clean.id = null;
-    clean.createdAt = null;
-    clean.updatedAt = null;
-    return gateway().create(clean);
+Customer CustomerService::update(Id id, const Customer& changes) {
+    requirePositiveId(id, "id");
+    const Customer clean = withoutServerFields(changes);
+    requireSomeChange(anyPresent(clean.name, clean.email, clean.phone, clean.dateOfBirth,
+                                 clean.address, clean.segment, clean.kycStatus, clean.riskScore));
+    Validator check;
+    checkFields(check, clean);
+    check.throwIfAny("the customer cannot be changed");
+    return gateway().update(id, clean);
+}
+
+Customer CustomerService::remove(Id id) {
+    requirePositiveId(id, "id");
+    const Customer customer = gateway().get(id);
+    ListQuery query;
+    query.limit = 1;
+    const Page<Account> accounts = accountsOf(id, query);
+    if (accounts.total > 0) {
+        throw ConflictError("conflict",
+                            customer.name.valueOr("customer " + idText(id)) + " still holds " +
+                                idText(accounts.total) +
+                                (accounts.total == 1 ? " account" : " accounts") +
+                                ": close and delete them first");
+    }
+    return gateway().remove(id);
 }
 
 Page<Account> CustomerService::accountsOf(Id customerId, const ListQuery& query) {
     requirePositiveId(customerId, "customer_id");
-    std::ostringstream id;
-    id << customerId;
     ListQuery scoped = query;
-    scoped.filters.push_back(Filter("customer_id", id.str()));
+    scoped.filters.push_back(Filter("customer_id", idText(customerId)));
     return accounts_.list(scoped);
 }
 

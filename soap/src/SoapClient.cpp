@@ -162,6 +162,13 @@ void SoapClient::throwFailure(const char* operation) {
         soap_zlib_error_check(error)) {
         throw TransportError(prefix + "cannot reach " + endpoint_ + ": " + problem);
     }
+    if (error == 429) {
+        throw RateLimitedError("rate_limited", prefix + "the service is limiting requests (HTTP 429); "
+                                                        "wait a little and try again");
+    }
+    if (error == 503) {
+        throw ServerError("server", prefix + "the service is unavailable (HTTP 503)");
+    }
     if (soap_http_error_check(error)) {
         std::ostringstream out;
         out << prefix << "HTTP error";

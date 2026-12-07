@@ -16,6 +16,13 @@ public:
     /// draft are ignored.
     Customer create(const Customer& draft);
 
+    /// Changes the fields present in `changes`, with the same checks as
+    /// create. Name and email cannot be emptied.
+    Customer update(Id id, const Customer& changes);
+
+    /// Deletes a customer who holds no accounts; ConflictError otherwise.
+    Customer remove(Id id);
+
     /// The customer's accounts, one page at a time.
     Page<Account> accountsOf(Id customerId, const ListQuery& query = ListQuery());
 

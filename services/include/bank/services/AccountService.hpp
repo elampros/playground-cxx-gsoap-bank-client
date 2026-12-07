@@ -17,6 +17,16 @@ public:
     /// letter ISO code) and opens the account.
     Account open(const Account& draft);
 
+    /// Changes what an account holder may change: nickname, status, interest
+    /// rate, credit limit (credit accounts). Money moves only through
+    /// transactions and transfers, so balances are refused here. A closed
+    /// account cannot change, and an account closes only at a zero balance.
+    Account update(Id id, const Account& changes);
+
+    /// Deletes a closed account that has no cards; PreconditionError or
+    /// ConflictError otherwise.
+    Account remove(Id id);
+
     /// The account's transactions, newest first unless the query sorts.
     Page<Transaction> transactionsOf(Id accountId, const ListQuery& query = ListQuery());
 

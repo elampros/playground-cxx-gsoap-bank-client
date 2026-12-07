@@ -74,3 +74,20 @@ BANK_TEST(Live, unreachableIsATransportError) {
     std::unique_ptr<BankGateway> gateway = soap::makeSoapGateway(options);
     BANK_CHECK_THROWS_AS(gateway->fxRates().list(ListQuery()), TransportError);
 }
+
+BANK_TEST(Live, updatesAndDeletesWithinTheSession) {
+    std::unique_ptr<BankGateway> gateway = liveGateway();
+    Customer draft;
+    draft.name = std::string("Νίκος Live Test");
+    draft.email = std::string("nikos.live@example.gr");
+    const Id id = *gateway->customers().create(draft).id;
+
+    Customer changes;
+    changes.phone = std::string("+30 210 1234567");
+    const Customer updated = gateway->customers().update(id, changes);
+    BANK_CHECK_EQUAL(updated.phone.valueOr(""), std::string("+30 210 1234567"));
+    BANK_CHECK_EQUAL(updated.name.valueOr(""), std::string("Νίκος Live Test"));  // partial update
+
+    gateway->customers().remove(id);
+    BANK_CHECK_THROWS_AS(gateway->customers().get(id), NotFoundError);
+}

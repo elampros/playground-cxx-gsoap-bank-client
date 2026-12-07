@@ -1,7 +1,8 @@
 // bank/cli/BankApp.hpp - the menus and screens of the bank client.
 //
 // Given the services and a console, nothing else: it does not know how the
-// services reach the bank.
+// services reach the bank. The screens of each record kind live in their own
+// source file (cli/src/*Screens.cpp).
 #ifndef BANK_CLI_BANK_APP_HPP
 #define BANK_CLI_BANK_APP_HPP
 
@@ -40,32 +41,58 @@ private:
     Menu fxMenu();
     Menu sessionMenu();
 
-    // screens
+    // customers (CustomerScreens.cpp)
     void browseCustomers(Console& console);
-    void browseAccounts(Console& console);
-    void browseCards(Console& console);
-    void browseTransactions(Console& console);
-    void browseTransfers(Console& console);
-    void browseFxRates(Console& console);
-
     void openCustomer(Console& console, Id id);
-    void openAccount(Console& console, Id id);
-    void openCard(Console& console, Id id);
-    void openTransaction(Console& console, Id id);
-    void openTransfer(Console& console, Id id);
-    void openFxRate(Console& console, Id id);
-
     void accountsOfCustomer(Console& console, Id customerId);
+    void createCustomer(Console& console);
+    void editCustomer(Console& console, Id id);
+    bool deleteCustomer(Console& console, Id id);
+
+    // accounts (AccountScreens.cpp)
+    void browseAccounts(Console& console);
+    void openAccount(Console& console, Id id);
     void transactionsOfAccount(Console& console, Id accountId);
     void cardsOfAccount(Console& console, Id accountId);
-
-    void createCustomer(Console& console);
     void openNewAccount(Console& console);
+    void editAccount(Console& console, Id id);
+    void closeAccount(Console& console, Id id);
+    bool deleteAccount(Console& console, Id id);
+
+    // cards (CardScreens.cpp)
+    void browseCards(Console& console);
+    void openCard(Console& console, Id id);
+    void issueCard(Console& console, const Nullable<Id>& accountId);
+    void editCard(Console& console, Id id);
+    void toggleCardBlock(Console& console, Id id);
+    bool deleteCard(Console& console, Id id);
+
+    // transactions (TransactionScreens.cpp)
+    void browseTransactions(Console& console);
+    void openTransaction(Console& console, Id id);
+    void recordTransaction(Console& console, const Nullable<Id>& accountId);
+    void editTransaction(Console& console, Id id);
+    void reverseTransaction(Console& console, Id id);
+    bool deleteTransaction(Console& console, Id id);
+
+    // transfers (TransferScreens.cpp)
+    void browseTransfers(Console& console);
+    void openTransfer(Console& console, Id id);
     void newTransfer(Console& console);
+    void editTransfer(Console& console, Id id);
+    bool deleteTransfer(Console& console, Id id);
+
+    // FX rates (FxScreens.cpp)
+    void browseFxRates(Console& console);
+    void openFxRate(Console& console, Id id);
     void convertCurrency(Console& console);
+    void quoteRate(Console& console);
+    void editRate(Console& console, Id id);
+    bool deleteRate(Console& console, Id id);
+
+    // session (BankApp.cpp)
     void showSession(Console& console);
     void resetSession(Console& console);
-
     std::string sessionLine() const;
 
     services::BankServices& services_;

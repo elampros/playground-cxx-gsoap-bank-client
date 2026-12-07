@@ -8,6 +8,7 @@
 #define BANK_TESTS_FAKE_GATEWAY_HPP
 
 #include <map>
+#include <utility>
 #include <sstream>
 #include <vector>
 
@@ -62,8 +63,11 @@ public:
         return stored;
     }
 
+    /// Records what was sent; the stored record becomes what was sent (the
+    /// fake does not merge), which is all the tests need.
     T update(Id id, const T& changes) {
         get(id);
+        updated.push_back(std::make_pair(id, changes));
         T stored = changes;
         stored.id = id;
         put(stored);
@@ -73,11 +77,14 @@ public:
     T remove(Id id) {
         T old = get(id);
         records_.erase(id);
+        removed.push_back(id);
         return old;
     }
 
     ListQuery lastQuery;
     std::vector<T> created;
+    std::vector<std::pair<Id, T> > updated;
+    std::vector<Id> removed;
 
 private:
     std::map<Id, T> records_;

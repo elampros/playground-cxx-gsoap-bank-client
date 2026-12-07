@@ -5,10 +5,12 @@
 #ifndef BANK_SERVICES_BANK_SERVICES_HPP
 #define BANK_SERVICES_BANK_SERVICES_HPP
 
+#include "bank/Clock.hpp"
 #include "bank/services/AccountService.hpp"
-#include "bank/services/Catalog.hpp"
+#include "bank/services/CardService.hpp"
 #include "bank/services/CustomerService.hpp"
 #include "bank/services/FxRateService.hpp"
+#include "bank/services/TransactionService.hpp"
 #include "bank/services/TransferService.hpp"
 
 namespace bank {
@@ -16,19 +18,20 @@ namespace services {
 
 class BankServices {
 public:
-    explicit BankServices(BankGateway& gateway)
+    /// `clock` gives "now" for defaults (booked_at, as_of, card expiry).
+    explicit BankServices(BankGateway& gateway, const Clock& clock = systemClock())
         : customers(gateway),
           accounts(gateway),
-          cards(gateway.cards()),
-          transactions(gateway.transactions()),
+          cards(gateway, clock),
+          transactions(gateway, clock),
           transfers(gateway),
-          fxRates(gateway),
+          fxRates(gateway, clock),
           gateway_(gateway) {}
 
     CustomerService customers;
     AccountService accounts;
-    Catalog<Card> cards;
-    Catalog<Transaction> transactions;
+    CardService cards;
+    TransactionService transactions;
     TransferService transfers;
     FxRateService fxRates;
 
