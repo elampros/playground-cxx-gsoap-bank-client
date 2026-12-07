@@ -1,4 +1,4 @@
-# gsoap-bank-play1
+# gsoap-bank-play
 
 [![ci](https://github.com/elampros/playground-cxx-gsoap-bank-client/actions/workflows/ci.yml/badge.svg)](https://github.com/elampros/playground-cxx-gsoap-bank-client/actions/workflows/ci.yml)
 ![C++11](https://img.shields.io/badge/C%2B%2B-11-blue)
