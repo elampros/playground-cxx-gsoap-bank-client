@@ -1,0 +1,134 @@
+name: CI
+
+# Builds and tests on every push to main and every pull request. The live
+# suite talks to a public, rate-limited test service, so it runs only when
+# asked for and once a week, never on every push.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"   # Mondays 05:17 UTC: the live suite
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Ubuntu 24.04's gSOAP 2.8.132: wsdl2h/soapcpp2 (gsoap), stdsoap2.h and
+  # libgsoapssl++ (libgsoap-dev). json-c for jsonw, which app-config-cxx uses.
+  APT_PACKAGES: gsoap libgsoap-dev libssl-dev zlib1g-dev libjson-c-dev pkg-config cmake
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Two compilers, warnings as errors in our own code. Generated code is built
+  # with -w: it is not ours to fix. All offline suites, including the check
+  # that no gSOAP name leaks out of the SOAP layer.
+  # ---------------------------------------------------------------------------
+  build:
+    name: ${{ matrix.compiler }}
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: gcc
+            cc: gcc
+            cxx: g++
+          - compiler: clang
+            cc: clang
+            cxx: clang++
+
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBANK_WERROR=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      # The client starts, draws its menu and leaves on 0, without touching
+      # the network (the gateway connects on the first call).
+      - name: Smoke-run the client
+        run: |
+          ./build/app/bank-client --help
+          ./build/app/bank-client --sample-config
+          echo 0 | ./build/app/bank-client --no-colour
+
+  # ---------------------------------------------------------------------------
+  # AddressSanitizer + UndefinedBehaviorSanitizer (LeakSanitizer included) over
+  # our code and the generated code, on the offline suites.
+  # ---------------------------------------------------------------------------
+  sanitizers:
+    name: gcc / ASan + UBSan
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBANK_SANITIZE=ON
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  # ---------------------------------------------------------------------------
+  # Against the real service: paging, the session token, partial updates,
+  # deletes, faults, under the sanitizers. Only on request and weekly: the
+  # service is public and answers HTTP 429 when pressed.
+  # ---------------------------------------------------------------------------
+  live:
+    name: live service (ASan + UBSan)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+
+    env:
+      BANK_LIVE_TESTS: "1"
+      # A live suite that skipped everything would be a green run that tested
+      # nothing: here a skip is a failure.
+      BANK_FAIL_ON_SKIP: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends $APT_PACKAGES
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBANK_SANITIZE=ON
+
+      - name: Build
+        run: cmake --build build --parallel --target bank_live_tests
+
+      - name: Live tests
+        run: ./build/tests/bank_live_tests

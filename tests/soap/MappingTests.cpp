@@ -13,7 +13,7 @@ namespace {
 
 /// A gSOAP context for the conversions, freed at the end of the test.
 struct Context {
-    Context() : ctx(soap_new1(SOAP_C_UTFSTRING)) { soap_set_namespaces(ctx, soap::bankNamespaces()); }
+    Context() : ctx(soap_new1(SOAP_C_UTFSTRING)) { soap_set_namespaces(ctx, bank::soap::bankNamespaces()); }
     ~Context() {
         soap_destroy(ctx);
         soap_end(ctx);
@@ -68,7 +68,7 @@ BANK_TEST(SoapEnums, matchTheWsdl) {
 
 BANK_TEST(SoapMapping, transactionRoundTrip) {
     Context c;
-    soap::Arena arena;
+    bank::soap::Arena arena;
     Transaction in;
     in.accountId = Id(7);
     in.type = std::string("card");
@@ -80,13 +80,13 @@ BANK_TEST(SoapMapping, transactionRoundTrip) {
     in.bookedAt = std::string("2026-12-07T09:30:00Z");
     in.valueDate = std::string("2026-12-08");
 
-    const bank__Transaction* wire = soap::toSoap(arena, c.ctx, in);
+    const bank__Transaction* wire = bank::soap::toSoap(arena, c.ctx, in);
     BANK_REQUIRE(wire != NULL);
     BANK_CHECK(wire->id == NULL);  // never sent
     BANK_CHECK(wire->reference == NULL);
     BANK_CHECK(wire->merchant == NULL);  // absent stays absent: omitted on the wire
 
-    const Transaction out = soap::toDto(c.ctx, *wire);
+    const Transaction out = bank::soap::toDto(c.ctx, *wire);
     BANK_CHECK_EQUAL(out.accountId.valueOr(0), Id(7));
     BANK_CHECK_EQUAL(out.type.valueOr(""), std::string("card"));
     BANK_CHECK_EQUAL(out.amount.valueOr(0), -12.5);
@@ -99,24 +99,24 @@ BANK_TEST(SoapMapping, transactionRoundTrip) {
 
 BANK_TEST(SoapMapping, refusesWhatTheWireCannotCarry) {
     Context c;
-    soap::Arena arena;
+    bank::soap::Arena arena;
     Account bad;
     bad.type = std::string("crypto");
-    BANK_CHECK_THROWS_AS(soap::toSoap(arena, c.ctx, bad), ValidationError);
+    BANK_CHECK_THROWS_AS(bank::soap::toSoap(arena, c.ctx, bad), ValidationError);
 
     Transaction late;
     late.bookedAt = std::string("yesterday");
-    BANK_CHECK_THROWS_AS(soap::toSoap(arena, c.ctx, late), ValidationError);
+    BANK_CHECK_THROWS_AS(bank::soap::toSoap(arena, c.ctx, late), ValidationError);
 }
 
 BANK_TEST(SoapMapping, listQuery) {
-    soap::Arena arena;
+    bank::soap::Arena arena;
     ListQuery query;
     query.page = 2;
     query.search = std::string("garcia");
     query.filters.push_back(Filter("status_in", "active,frozen"));
     _bank__ListAccounts request;
-    soap::fillListRequest(arena, query, request);
+    bank::soap::fillListRequest(arena, query, request);
     BANK_REQUIRE(request.page != NULL);
     BANK_CHECK_EQUAL(*request.page, 2);
     BANK_CHECK(request.limit == NULL);

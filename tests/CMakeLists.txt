@@ -21,6 +21,7 @@ add_test(NAME unit COMMAND bank_unit_tests)
 add_executable(bank_soap_tests TestMain.cpp soap/MappingTests.cpp)
 target_include_directories(bank_soap_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(bank_soap_tests PRIVATE bank_soap_internal)
+target_compile_options(bank_soap_tests PRIVATE ${BANK_WARNINGS})
 add_test(NAME soap COMMAND bank_soap_tests)
 
 add_executable(bank_live_tests TestMain.cpp live/LiveTests.cpp)

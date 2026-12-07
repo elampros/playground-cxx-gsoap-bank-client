@@ -1,5 +1,9 @@
 # gsoap-bank-play1
 
+[![ci](https://github.com/elampros/playground-cxx-gsoap-bank-client/actions/workflows/ci.yml/badge.svg)](https://github.com/elampros/playground-cxx-gsoap-bank-client/actions/workflows/ci.yml)
+![C++11](https://img.shields.io/badge/C%2B%2B-11-blue)
+![gSOAP](https://img.shields.io/badge/gSOAP-2.8-blue)
+
 A menu-driven command line client for the [sondahub Bank SOAP service](https://api.sondahub.com/soap/bank?wsdl),
 built on gSOAP, in C++11.
 
@@ -36,6 +40,10 @@ ctest --test-dir build --output-on-failure
 ./build/app/bank-client --trace bank.trace        # every SOAP request/answer appended to a file
 ./build/app/bank-client --sample-config > bank-client.json
 ```
+
+Build options: `-DBANK_WERROR=ON` (warnings in our code are errors),
+`-DBANK_SANITIZE=ON` (AddressSanitizer + UndefinedBehaviorSanitizer),
+`-DBANK_BUILD_TESTS=OFF`.
 
 Settings are optional: with no file the client talks to the public service.
 `./bank-client.json` is read when it exists, or pass `--config FILE`.
@@ -782,6 +790,20 @@ conflict involves other records (the customer still holds accounts).
 | `soap` | mapping both ways keeps every field, values the wire cannot carry are refused, our enums equal the WSDL's | generated types, no network |
 | `live` | the real service agrees: paging, the session token, partial update, delete, faults mapped to the right type, unreachable → `TransportError` | the public service, with `BANK_LIVE_TESTS=1` |
 | `soap_isolation` | the boundary of section 1 holds | the source tree |
+
+CI (`.github/workflows/ci.yml`, Ubuntu 24.04, the distribution's gSOAP 2.8.132)
+runs on every push to `main` and every pull request:
+
+- the offline suites with **gcc** and **clang**, warnings as errors in our
+  code. The two compilers do not catch the same things: clang refused a name
+  that gcc let pass (`soap` both as gSOAP's struct and as our namespace);
+- the same suites under **ASan + UBSan** (leaks included);
+- a smoke run of the client (`--help`, `--sample-config`, open and leave).
+
+The **live** suite runs, under the sanitizers, only on request (*Run
+workflow*) and every Monday, never on a push: the service is public and answers
+HTTP 429 when pressed. There `BANK_FAIL_ON_SKIP=1`, so a run that skipped
+everything counts as a failure, not a green run that tested nothing.
 
 The unit tests deliberately do not reimplement the service's filtering. The
 fake records the query a service built (`lastQuery`), and the tests check that

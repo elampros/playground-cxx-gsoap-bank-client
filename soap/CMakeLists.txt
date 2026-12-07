@@ -71,7 +71,8 @@ target_link_libraries(bank_soap
     PUBLIC  bank_core
     PRIVATE "${GSOAP_SSL_LIBRARY}" OpenSSL::SSL OpenSSL::Crypto ZLIB::ZLIB)
 
-# Generated code is not ours to warn about.
+# Our sources get our warnings; generated code is not ours to warn about.
+target_compile_options(bank_soap PRIVATE ${BANK_WARNINGS})
 set_source_files_properties(${BANK_SOAP_GENERATED} PROPERTIES COMPILE_OPTIONS "-w")
 
 # For the soap layer's own tests only: the private view of bank_soap

@@ -14,9 +14,19 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(BANK_BUILD_TESTS "Build the test suite" ON)
+option(BANK_WERROR "Turn warnings in our own code into errors" OFF)
+option(BANK_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set(BANK_WARNINGS -Wall -Wextra)
+    if(BANK_WERROR)
+        list(APPEND BANK_WARNINGS -Werror)
+    endif()
+    if(BANK_SANITIZE)
+        # Everything, ours and generated, so a bad access is caught wherever it is.
+        add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
+        add_link_options(-fsanitize=address,undefined)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
