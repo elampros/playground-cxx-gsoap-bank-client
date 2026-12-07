@@ -1,0 +1,8 @@
+# gSOAP typemap for the bank WSDL.
+#
+# Our prefix for the service's namespace: generated names read bank__Customer,
+# _bank__ListCustomers, ...
+bank = "https://sondahub.com/soap/bank"
+
+# The Session SOAP header is declared in soap/bank_service.h, not here: the
+# WSDL binds no soap:header, so wsdl2h would not emit one from a typemap entry.

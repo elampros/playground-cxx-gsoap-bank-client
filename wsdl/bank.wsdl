@@ -1,0 +1,925 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- sondahub 0.22.3: the Bank API as a SOAP service. Writes are simulated: answered as a real server would, kept only in the session token the answer carries (the Session header). https://sondahub.com/soap-test-server/ -->
+<wsdl:definitions name="BankService" targetNamespace="https://sondahub.com/soap/bank" xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:soap12="http://schemas.xmlsoap.org/wsdl/soap12/" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tns="https://sondahub.com/soap/bank">
+  <wsdl:documentation>Bank — Retail banking: customers, accounts, cards, nearly eight thousand transactions, transfers and FX rates.</wsdl:documentation>
+  <wsdl:types>
+    <xs:schema targetNamespace="https://sondahub.com/soap/bank" elementFormDefault="qualified" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tns="https://sondahub.com/soap/bank">
+      <xs:complexType name="StringList"><xs:sequence><xs:element name="item" type="xs:string" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:complexType name="Filter">
+        <xs:annotation><xs:documentation>A field filter, as in the REST list: field is a field name with an optional operator suffix (price_lt, name_like, status_in…), value its value.</xs:documentation></xs:annotation>
+        <xs:sequence><xs:element name="field" type="xs:string"/><xs:element name="value" type="xs:string" nillable="true"/></xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="FieldError"><xs:sequence><xs:element name="field" type="xs:string"/><xs:element name="message" type="xs:string"/></xs:sequence></xs:complexType>
+      <xs:element name="ServiceFault">
+        <xs:annotation><xs:documentation>What went wrong: code (invalid_params, not_found, conflict, precondition, unauthorized, rate_limited, server), the message, and per-field errors when the record was refused.</xs:documentation></xs:annotation>
+        <xs:complexType><xs:sequence><xs:element name="code" type="xs:string"/><xs:element name="message" type="xs:string"/><xs:element name="error" type="tns:FieldError" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      </xs:element>
+      <xs:element name="Session" type="xs:string">
+        <xs:annotation><xs:documentation>The sondahub session token: what your writes changed. The answer carries the newest one here (and in the X-Sondahub-Session HTTP header); send it back in this header, or the HTTP one, and the next call sees your changes.</xs:documentation></xs:annotation>
+      </xs:element>
+      <xs:simpleType name="CustomerSegment"><xs:restriction base="xs:string"><xs:enumeration value="retail"/><xs:enumeration value="premium"/><xs:enumeration value="business"/><xs:enumeration value="student"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="CustomerKycStatus"><xs:restriction base="xs:string"><xs:enumeration value="pending"/><xs:enumeration value="verified"/><xs:enumeration value="rejected"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="AccountType"><xs:restriction base="xs:string"><xs:enumeration value="checking"/><xs:enumeration value="savings"/><xs:enumeration value="credit"/><xs:enumeration value="loan"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="AccountStatus"><xs:restriction base="xs:string"><xs:enumeration value="active"/><xs:enumeration value="frozen"/><xs:enumeration value="closed"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="CardBrand"><xs:restriction base="xs:string"><xs:enumeration value="visa"/><xs:enumeration value="mastercard"/><xs:enumeration value="amex"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="CardType"><xs:restriction base="xs:string"><xs:enumeration value="debit"/><xs:enumeration value="credit"/><xs:enumeration value="virtual"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="CardStatus"><xs:restriction base="xs:string"><xs:enumeration value="active"/><xs:enumeration value="blocked"/><xs:enumeration value="expired"/><xs:enumeration value="lost"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="TransactionType"><xs:restriction base="xs:string"><xs:enumeration value="card"/><xs:enumeration value="transfer"/><xs:enumeration value="deposit"/><xs:enumeration value="withdrawal"/><xs:enumeration value="fee"/><xs:enumeration value="interest"/><xs:enumeration value="payment"/><xs:enumeration value="refund"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="TransactionCategory"><xs:restriction base="xs:string"><xs:enumeration value="groceries"/><xs:enumeration value="dining"/><xs:enumeration value="transport"/><xs:enumeration value="fuel"/><xs:enumeration value="shopping"/><xs:enumeration value="utilities"/><xs:enumeration value="entertainment"/><xs:enumeration value="health"/><xs:enumeration value="travel"/><xs:enumeration value="subscriptions"/><xs:enumeration value="transfer"/><xs:enumeration value="income"/><xs:enumeration value="fees"/><xs:enumeration value="other"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="TransactionStatus"><xs:restriction base="xs:string"><xs:enumeration value="pending"/><xs:enumeration value="posted"/><xs:enumeration value="reversed"/></xs:restriction></xs:simpleType>
+      <xs:simpleType name="TransferStatus"><xs:restriction base="xs:string"><xs:enumeration value="completed"/><xs:enumeration value="pending"/><xs:enumeration value="failed"/><xs:enumeration value="reversed"/></xs:restriction></xs:simpleType>
+      <xs:complexType name="Customer">
+        <xs:annotation><xs:documentation>Account holders.</xs:documentation></xs:annotation>
+        <xs:sequence>
+          <xs:element name="id" type="xs:long" minOccurs="0">
+            <xs:annotation><xs:documentation>Assigned by the server. Seed records keep their ids across restarts; records you create continue after the seed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="created_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record was created (ISO 8601, UTC). Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="updated_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record last changed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="name" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="email" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="phone" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="date_of_birth" type="xs:date" minOccurs="0" nillable="true"/>
+          <xs:element name="address" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>JSON text: { line1, line2?, city, region, postal_code, country }.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="segment" type="tns:CustomerSegment" minOccurs="0" nillable="true"/>
+          <xs:element name="kyc_status" type="tns:CustomerKycStatus" minOccurs="0" nillable="true"/>
+          <xs:element name="risk_score" type="xs:long" minOccurs="0" nillable="true"/>
+        </xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="CustomerList"><xs:sequence><xs:element name="customer" type="tns:Customer" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:complexType name="Account">
+        <xs:annotation><xs:documentation>Checking, savings, credit and loan accounts. balance is the current balance after every transaction.</xs:documentation></xs:annotation>
+        <xs:sequence>
+          <xs:element name="id" type="xs:long" minOccurs="0">
+            <xs:annotation><xs:documentation>Assigned by the server. Seed records keep their ids across restarts; records you create continue after the seed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="created_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record was created (ISO 8601, UTC). Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="updated_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record last changed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="number" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Unique account number. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="iban" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="customer_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a customer. Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="type" type="tns:AccountType" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="nickname" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="currency" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="balance" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Current balance. Negative on credit and loan accounts means money owed.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="available" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Balance minus holds, or credit left.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="credit_limit" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Credit accounts only.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="interest_rate" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Annual, percent.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="status" type="tns:AccountStatus" minOccurs="0" nillable="true"/>
+          <xs:element name="opened_at" type="xs:date" minOccurs="0" nillable="true"/>
+        </xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="AccountList"><xs:sequence><xs:element name="account" type="tns:Account" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:complexType name="Card">
+        <xs:annotation><xs:documentation>Debit and credit cards on an account. Numbers are masked; the last four are real digits of the seed.</xs:documentation></xs:annotation>
+        <xs:sequence>
+          <xs:element name="id" type="xs:long" minOccurs="0">
+            <xs:annotation><xs:documentation>Assigned by the server. Seed records keep their ids across restarts; records you create continue after the seed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="created_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record was created (ISO 8601, UTC). Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="updated_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record last changed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="account_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a account. Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="customer_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a customer. Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="brand" type="tns:CardBrand" minOccurs="0" nillable="true"/>
+          <xs:element name="type" type="tns:CardType" minOccurs="0" nillable="true"/>
+          <xs:element name="masked_number" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="last4" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="holder_name" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="expires" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="status" type="tns:CardStatus" minOccurs="0" nillable="true"/>
+          <xs:element name="contactless" type="xs:boolean" minOccurs="0" nillable="true"/>
+          <xs:element name="daily_limit" type="xs:double" minOccurs="0" nillable="true"/>
+        </xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="CardList"><xs:sequence><xs:element name="card" type="tns:Card" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:complexType name="Transaction">
+        <xs:annotation><xs:documentation>Every movement on an account. amount is signed: negative leaves the account. balance_after is the running balance.</xs:documentation></xs:annotation>
+        <xs:sequence>
+          <xs:element name="id" type="xs:long" minOccurs="0">
+            <xs:annotation><xs:documentation>Assigned by the server. Seed records keep their ids across restarts; records you create continue after the seed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="created_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record was created (ISO 8601, UTC). Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="updated_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record last changed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="account_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a account. Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="reference" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Unique. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="type" type="tns:TransactionType" minOccurs="0" nillable="true"/>
+          <xs:element name="amount" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="currency" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="balance_after" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="description" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="merchant" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="category" type="tns:TransactionCategory" minOccurs="0" nillable="true"/>
+          <xs:element name="status" type="tns:TransactionStatus" minOccurs="0" nillable="true"/>
+          <xs:element name="card_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a card.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="counterparty" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>JSON text: { name, account_number? }.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="booked_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="value_date" type="xs:date" minOccurs="0" nillable="true"/>
+        </xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="TransactionList"><xs:sequence><xs:element name="transaction" type="tns:Transaction" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:complexType name="Transfer">
+        <xs:annotation><xs:documentation>Money moving between two accounts. POST {&quot;from_account_id&quot;,&quot;to_account_id&quot;,&quot;amount&quot;,&quot;description&quot;} and the hub checks the funds, debits, credits, and writes both transactions. Insufficient funds answers 422.</xs:documentation></xs:annotation>
+        <xs:sequence>
+          <xs:element name="id" type="xs:long" minOccurs="0">
+            <xs:annotation><xs:documentation>Assigned by the server. Seed records keep their ids across restarts; records you create continue after the seed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="created_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record was created (ISO 8601, UTC). Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="updated_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record last changed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="from_account_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a account. Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="to_account_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a account. Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="amount" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="currency" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="description" type="xs:string" minOccurs="0" nillable="true"/>
+          <xs:element name="status" type="tns:TransferStatus" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="debit_transaction_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a transaction. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="credit_transaction_id" type="xs:long" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>The id of a transaction. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="scheduled_for" type="xs:date" minOccurs="0" nillable="true"/>
+          <xs:element name="executed_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+        </xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="TransferList"><xs:sequence><xs:element name="transfer" type="tns:Transfer" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:complexType name="FxRate">
+        <xs:annotation><xs:documentation>Exchange rates against USD and the main crosses. The live stream ticks them.</xs:documentation></xs:annotation>
+        <xs:sequence>
+          <xs:element name="id" type="xs:long" minOccurs="0">
+            <xs:annotation><xs:documentation>Assigned by the server. Seed records keep their ids across restarts; records you create continue after the seed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="created_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record was created (ISO 8601, UTC). Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="updated_at" type="xs:dateTime" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>When the record last changed. Set by the server.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="pair" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="base" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="quote" type="xs:string" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="rate" type="xs:double" minOccurs="0" nillable="true">
+            <xs:annotation><xs:documentation>Required on create.</xs:documentation></xs:annotation>
+          </xs:element>
+          <xs:element name="bid" type="xs:double" minOccurs="0" nillable="true"/>
+          <xs:element name="ask" type="xs:double" minOccurs="0" nillable="true"/>
+          <xs:element name="change_24h_pct" type="xs:double" minOccurs="0" nillable="true"/>
+          <xs:element name="as_of" type="xs:dateTime" minOccurs="0" nillable="true"/>
+        </xs:sequence>
+      </xs:complexType>
+      <xs:complexType name="FxRateList"><xs:sequence><xs:element name="fx_rate" type="tns:FxRate" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType>
+      <xs:element name="ListCustomers"><xs:complexType><xs:sequence><xs:element name="page" type="xs:int" minOccurs="0"/><xs:element name="limit" type="xs:int" minOccurs="0"/><xs:element name="sort" type="xs:string" minOccurs="0"/><xs:element name="q" type="xs:string" minOccurs="0"/><xs:element name="filter" type="tns:Filter" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListCustomersResponse"><xs:complexType><xs:sequence><xs:element name="customers" type="tns:CustomerList"/><xs:element name="page" type="xs:int"/><xs:element name="limit" type="xs:int"/><xs:element name="total" type="xs:int"/><xs:element name="pages" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetCustomer"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetCustomerResponse"><xs:complexType><xs:sequence><xs:element name="customer" type="tns:Customer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateCustomer"><xs:complexType><xs:sequence><xs:element name="customer" type="tns:Customer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateCustomerResponse"><xs:complexType><xs:sequence><xs:element name="customer" type="tns:Customer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateCustomer"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/><xs:element name="customer" type="tns:Customer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateCustomerResponse"><xs:complexType><xs:sequence><xs:element name="customer" type="tns:Customer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteCustomer"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteCustomerResponse"><xs:complexType><xs:sequence><xs:element name="customer" type="tns:Customer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListAccounts"><xs:complexType><xs:sequence><xs:element name="page" type="xs:int" minOccurs="0"/><xs:element name="limit" type="xs:int" minOccurs="0"/><xs:element name="sort" type="xs:string" minOccurs="0"/><xs:element name="q" type="xs:string" minOccurs="0"/><xs:element name="filter" type="tns:Filter" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListAccountsResponse"><xs:complexType><xs:sequence><xs:element name="accounts" type="tns:AccountList"/><xs:element name="page" type="xs:int"/><xs:element name="limit" type="xs:int"/><xs:element name="total" type="xs:int"/><xs:element name="pages" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetAccount"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetAccountResponse"><xs:complexType><xs:sequence><xs:element name="account" type="tns:Account"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateAccount"><xs:complexType><xs:sequence><xs:element name="account" type="tns:Account"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateAccountResponse"><xs:complexType><xs:sequence><xs:element name="account" type="tns:Account"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateAccount"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/><xs:element name="account" type="tns:Account"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateAccountResponse"><xs:complexType><xs:sequence><xs:element name="account" type="tns:Account"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteAccount"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteAccountResponse"><xs:complexType><xs:sequence><xs:element name="account" type="tns:Account"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListCards"><xs:complexType><xs:sequence><xs:element name="page" type="xs:int" minOccurs="0"/><xs:element name="limit" type="xs:int" minOccurs="0"/><xs:element name="sort" type="xs:string" minOccurs="0"/><xs:element name="q" type="xs:string" minOccurs="0"/><xs:element name="filter" type="tns:Filter" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListCardsResponse"><xs:complexType><xs:sequence><xs:element name="cards" type="tns:CardList"/><xs:element name="page" type="xs:int"/><xs:element name="limit" type="xs:int"/><xs:element name="total" type="xs:int"/><xs:element name="pages" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetCard"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetCardResponse"><xs:complexType><xs:sequence><xs:element name="card" type="tns:Card"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateCard"><xs:complexType><xs:sequence><xs:element name="card" type="tns:Card"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateCardResponse"><xs:complexType><xs:sequence><xs:element name="card" type="tns:Card"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateCard"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/><xs:element name="card" type="tns:Card"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateCardResponse"><xs:complexType><xs:sequence><xs:element name="card" type="tns:Card"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteCard"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteCardResponse"><xs:complexType><xs:sequence><xs:element name="card" type="tns:Card"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListTransactions"><xs:complexType><xs:sequence><xs:element name="page" type="xs:int" minOccurs="0"/><xs:element name="limit" type="xs:int" minOccurs="0"/><xs:element name="sort" type="xs:string" minOccurs="0"/><xs:element name="q" type="xs:string" minOccurs="0"/><xs:element name="filter" type="tns:Filter" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListTransactionsResponse"><xs:complexType><xs:sequence><xs:element name="transactions" type="tns:TransactionList"/><xs:element name="page" type="xs:int"/><xs:element name="limit" type="xs:int"/><xs:element name="total" type="xs:int"/><xs:element name="pages" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetTransaction"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetTransactionResponse"><xs:complexType><xs:sequence><xs:element name="transaction" type="tns:Transaction"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateTransaction"><xs:complexType><xs:sequence><xs:element name="transaction" type="tns:Transaction"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateTransactionResponse"><xs:complexType><xs:sequence><xs:element name="transaction" type="tns:Transaction"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateTransaction"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/><xs:element name="transaction" type="tns:Transaction"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateTransactionResponse"><xs:complexType><xs:sequence><xs:element name="transaction" type="tns:Transaction"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteTransaction"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteTransactionResponse"><xs:complexType><xs:sequence><xs:element name="transaction" type="tns:Transaction"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListTransfers"><xs:complexType><xs:sequence><xs:element name="page" type="xs:int" minOccurs="0"/><xs:element name="limit" type="xs:int" minOccurs="0"/><xs:element name="sort" type="xs:string" minOccurs="0"/><xs:element name="q" type="xs:string" minOccurs="0"/><xs:element name="filter" type="tns:Filter" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListTransfersResponse"><xs:complexType><xs:sequence><xs:element name="transfers" type="tns:TransferList"/><xs:element name="page" type="xs:int"/><xs:element name="limit" type="xs:int"/><xs:element name="total" type="xs:int"/><xs:element name="pages" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetTransfer"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetTransferResponse"><xs:complexType><xs:sequence><xs:element name="transfer" type="tns:Transfer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateTransfer"><xs:complexType><xs:sequence><xs:element name="transfer" type="tns:Transfer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateTransferResponse"><xs:complexType><xs:sequence><xs:element name="transfer" type="tns:Transfer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateTransfer"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/><xs:element name="transfer" type="tns:Transfer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateTransferResponse"><xs:complexType><xs:sequence><xs:element name="transfer" type="tns:Transfer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteTransfer"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteTransferResponse"><xs:complexType><xs:sequence><xs:element name="transfer" type="tns:Transfer"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListFxRates"><xs:complexType><xs:sequence><xs:element name="page" type="xs:int" minOccurs="0"/><xs:element name="limit" type="xs:int" minOccurs="0"/><xs:element name="sort" type="xs:string" minOccurs="0"/><xs:element name="q" type="xs:string" minOccurs="0"/><xs:element name="filter" type="tns:Filter" minOccurs="0" maxOccurs="unbounded"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="ListFxRatesResponse"><xs:complexType><xs:sequence><xs:element name="fx_rates" type="tns:FxRateList"/><xs:element name="page" type="xs:int"/><xs:element name="limit" type="xs:int"/><xs:element name="total" type="xs:int"/><xs:element name="pages" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetFxRate"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="GetFxRateResponse"><xs:complexType><xs:sequence><xs:element name="fx_rate" type="tns:FxRate"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateFxRate"><xs:complexType><xs:sequence><xs:element name="fx_rate" type="tns:FxRate"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="CreateFxRateResponse"><xs:complexType><xs:sequence><xs:element name="fx_rate" type="tns:FxRate"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateFxRate"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/><xs:element name="fx_rate" type="tns:FxRate"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="UpdateFxRateResponse"><xs:complexType><xs:sequence><xs:element name="fx_rate" type="tns:FxRate"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteFxRate"><xs:complexType><xs:sequence><xs:element name="id" type="xs:long"/></xs:sequence></xs:complexType></xs:element>
+      <xs:element name="DeleteFxRateResponse"><xs:complexType><xs:sequence><xs:element name="fx_rate" type="tns:FxRate"/></xs:sequence></xs:complexType></xs:element>
+    </xs:schema>
+  </wsdl:types>
+  <wsdl:message name="ListCustomersIn"><wsdl:part name="parameters" element="tns:ListCustomers"/></wsdl:message>
+  <wsdl:message name="ListCustomersOut"><wsdl:part name="parameters" element="tns:ListCustomersResponse"/></wsdl:message>
+  <wsdl:message name="GetCustomerIn"><wsdl:part name="parameters" element="tns:GetCustomer"/></wsdl:message>
+  <wsdl:message name="GetCustomerOut"><wsdl:part name="parameters" element="tns:GetCustomerResponse"/></wsdl:message>
+  <wsdl:message name="CreateCustomerIn"><wsdl:part name="parameters" element="tns:CreateCustomer"/></wsdl:message>
+  <wsdl:message name="CreateCustomerOut"><wsdl:part name="parameters" element="tns:CreateCustomerResponse"/></wsdl:message>
+  <wsdl:message name="UpdateCustomerIn"><wsdl:part name="parameters" element="tns:UpdateCustomer"/></wsdl:message>
+  <wsdl:message name="UpdateCustomerOut"><wsdl:part name="parameters" element="tns:UpdateCustomerResponse"/></wsdl:message>
+  <wsdl:message name="DeleteCustomerIn"><wsdl:part name="parameters" element="tns:DeleteCustomer"/></wsdl:message>
+  <wsdl:message name="DeleteCustomerOut"><wsdl:part name="parameters" element="tns:DeleteCustomerResponse"/></wsdl:message>
+  <wsdl:message name="ListAccountsIn"><wsdl:part name="parameters" element="tns:ListAccounts"/></wsdl:message>
+  <wsdl:message name="ListAccountsOut"><wsdl:part name="parameters" element="tns:ListAccountsResponse"/></wsdl:message>
+  <wsdl:message name="GetAccountIn"><wsdl:part name="parameters" element="tns:GetAccount"/></wsdl:message>
+  <wsdl:message name="GetAccountOut"><wsdl:part name="parameters" element="tns:GetAccountResponse"/></wsdl:message>
+  <wsdl:message name="CreateAccountIn"><wsdl:part name="parameters" element="tns:CreateAccount"/></wsdl:message>
+  <wsdl:message name="CreateAccountOut"><wsdl:part name="parameters" element="tns:CreateAccountResponse"/></wsdl:message>
+  <wsdl:message name="UpdateAccountIn"><wsdl:part name="parameters" element="tns:UpdateAccount"/></wsdl:message>
+  <wsdl:message name="UpdateAccountOut"><wsdl:part name="parameters" element="tns:UpdateAccountResponse"/></wsdl:message>
+  <wsdl:message name="DeleteAccountIn"><wsdl:part name="parameters" element="tns:DeleteAccount"/></wsdl:message>
+  <wsdl:message name="DeleteAccountOut"><wsdl:part name="parameters" element="tns:DeleteAccountResponse"/></wsdl:message>
+  <wsdl:message name="ListCardsIn"><wsdl:part name="parameters" element="tns:ListCards"/></wsdl:message>
+  <wsdl:message name="ListCardsOut"><wsdl:part name="parameters" element="tns:ListCardsResponse"/></wsdl:message>
+  <wsdl:message name="GetCardIn"><wsdl:part name="parameters" element="tns:GetCard"/></wsdl:message>
+  <wsdl:message name="GetCardOut"><wsdl:part name="parameters" element="tns:GetCardResponse"/></wsdl:message>
+  <wsdl:message name="CreateCardIn"><wsdl:part name="parameters" element="tns:CreateCard"/></wsdl:message>
+  <wsdl:message name="CreateCardOut"><wsdl:part name="parameters" element="tns:CreateCardResponse"/></wsdl:message>
+  <wsdl:message name="UpdateCardIn"><wsdl:part name="parameters" element="tns:UpdateCard"/></wsdl:message>
+  <wsdl:message name="UpdateCardOut"><wsdl:part name="parameters" element="tns:UpdateCardResponse"/></wsdl:message>
+  <wsdl:message name="DeleteCardIn"><wsdl:part name="parameters" element="tns:DeleteCard"/></wsdl:message>
+  <wsdl:message name="DeleteCardOut"><wsdl:part name="parameters" element="tns:DeleteCardResponse"/></wsdl:message>
+  <wsdl:message name="ListTransactionsIn"><wsdl:part name="parameters" element="tns:ListTransactions"/></wsdl:message>
+  <wsdl:message name="ListTransactionsOut"><wsdl:part name="parameters" element="tns:ListTransactionsResponse"/></wsdl:message>
+  <wsdl:message name="GetTransactionIn"><wsdl:part name="parameters" element="tns:GetTransaction"/></wsdl:message>
+  <wsdl:message name="GetTransactionOut"><wsdl:part name="parameters" element="tns:GetTransactionResponse"/></wsdl:message>
+  <wsdl:message name="CreateTransactionIn"><wsdl:part name="parameters" element="tns:CreateTransaction"/></wsdl:message>
+  <wsdl:message name="CreateTransactionOut"><wsdl:part name="parameters" element="tns:CreateTransactionResponse"/></wsdl:message>
+  <wsdl:message name="UpdateTransactionIn"><wsdl:part name="parameters" element="tns:UpdateTransaction"/></wsdl:message>
+  <wsdl:message name="UpdateTransactionOut"><wsdl:part name="parameters" element="tns:UpdateTransactionResponse"/></wsdl:message>
+  <wsdl:message name="DeleteTransactionIn"><wsdl:part name="parameters" element="tns:DeleteTransaction"/></wsdl:message>
+  <wsdl:message name="DeleteTransactionOut"><wsdl:part name="parameters" element="tns:DeleteTransactionResponse"/></wsdl:message>
+  <wsdl:message name="ListTransfersIn"><wsdl:part name="parameters" element="tns:ListTransfers"/></wsdl:message>
+  <wsdl:message name="ListTransfersOut"><wsdl:part name="parameters" element="tns:ListTransfersResponse"/></wsdl:message>
+  <wsdl:message name="GetTransferIn"><wsdl:part name="parameters" element="tns:GetTransfer"/></wsdl:message>
+  <wsdl:message name="GetTransferOut"><wsdl:part name="parameters" element="tns:GetTransferResponse"/></wsdl:message>
+  <wsdl:message name="CreateTransferIn"><wsdl:part name="parameters" element="tns:CreateTransfer"/></wsdl:message>
+  <wsdl:message name="CreateTransferOut"><wsdl:part name="parameters" element="tns:CreateTransferResponse"/></wsdl:message>
+  <wsdl:message name="UpdateTransferIn"><wsdl:part name="parameters" element="tns:UpdateTransfer"/></wsdl:message>
+  <wsdl:message name="UpdateTransferOut"><wsdl:part name="parameters" element="tns:UpdateTransferResponse"/></wsdl:message>
+  <wsdl:message name="DeleteTransferIn"><wsdl:part name="parameters" element="tns:DeleteTransfer"/></wsdl:message>
+  <wsdl:message name="DeleteTransferOut"><wsdl:part name="parameters" element="tns:DeleteTransferResponse"/></wsdl:message>
+  <wsdl:message name="ListFxRatesIn"><wsdl:part name="parameters" element="tns:ListFxRates"/></wsdl:message>
+  <wsdl:message name="ListFxRatesOut"><wsdl:part name="parameters" element="tns:ListFxRatesResponse"/></wsdl:message>
+  <wsdl:message name="GetFxRateIn"><wsdl:part name="parameters" element="tns:GetFxRate"/></wsdl:message>
+  <wsdl:message name="GetFxRateOut"><wsdl:part name="parameters" element="tns:GetFxRateResponse"/></wsdl:message>
+  <wsdl:message name="CreateFxRateIn"><wsdl:part name="parameters" element="tns:CreateFxRate"/></wsdl:message>
+  <wsdl:message name="CreateFxRateOut"><wsdl:part name="parameters" element="tns:CreateFxRateResponse"/></wsdl:message>
+  <wsdl:message name="UpdateFxRateIn"><wsdl:part name="parameters" element="tns:UpdateFxRate"/></wsdl:message>
+  <wsdl:message name="UpdateFxRateOut"><wsdl:part name="parameters" element="tns:UpdateFxRateResponse"/></wsdl:message>
+  <wsdl:message name="DeleteFxRateIn"><wsdl:part name="parameters" element="tns:DeleteFxRate"/></wsdl:message>
+  <wsdl:message name="DeleteFxRateOut"><wsdl:part name="parameters" element="tns:DeleteFxRateResponse"/></wsdl:message>
+  <wsdl:message name="ServiceFault"><wsdl:part name="fault" element="tns:ServiceFault"/></wsdl:message>
+  <wsdl:portType name="BankPortType">
+    <wsdl:operation name="ListCustomers">
+      <wsdl:documentation>A page of customers, filtered, searched and sorted like the REST list.</wsdl:documentation>
+      <wsdl:input message="tns:ListCustomersIn"/>
+      <wsdl:output message="tns:ListCustomersOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetCustomer">
+      <wsdl:documentation>One customer by id.</wsdl:documentation>
+      <wsdl:input message="tns:GetCustomerIn"/>
+      <wsdl:output message="tns:GetCustomerOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateCustomer">
+      <wsdl:documentation>Create a customer: validated and run through the same rules as REST, kept in your session token.</wsdl:documentation>
+      <wsdl:input message="tns:CreateCustomerIn"/>
+      <wsdl:output message="tns:CreateCustomerOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateCustomer">
+      <wsdl:documentation>Change the fields given (the others stay as they are).</wsdl:documentation>
+      <wsdl:input message="tns:UpdateCustomerIn"/>
+      <wsdl:output message="tns:UpdateCustomerOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteCustomer">
+      <wsdl:documentation>Delete one; answers what was removed.</wsdl:documentation>
+      <wsdl:input message="tns:DeleteCustomerIn"/>
+      <wsdl:output message="tns:DeleteCustomerOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListAccounts">
+      <wsdl:documentation>A page of accounts, filtered, searched and sorted like the REST list.</wsdl:documentation>
+      <wsdl:input message="tns:ListAccountsIn"/>
+      <wsdl:output message="tns:ListAccountsOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <wsdl:documentation>One account by id.</wsdl:documentation>
+      <wsdl:input message="tns:GetAccountIn"/>
+      <wsdl:output message="tns:GetAccountOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateAccount">
+      <wsdl:documentation>Create a account: validated and run through the same rules as REST, kept in your session token.</wsdl:documentation>
+      <wsdl:input message="tns:CreateAccountIn"/>
+      <wsdl:output message="tns:CreateAccountOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateAccount">
+      <wsdl:documentation>Change the fields given (the others stay as they are).</wsdl:documentation>
+      <wsdl:input message="tns:UpdateAccountIn"/>
+      <wsdl:output message="tns:UpdateAccountOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteAccount">
+      <wsdl:documentation>Delete one; answers what was removed.</wsdl:documentation>
+      <wsdl:input message="tns:DeleteAccountIn"/>
+      <wsdl:output message="tns:DeleteAccountOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListCards">
+      <wsdl:documentation>A page of cards, filtered, searched and sorted like the REST list.</wsdl:documentation>
+      <wsdl:input message="tns:ListCardsIn"/>
+      <wsdl:output message="tns:ListCardsOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetCard">
+      <wsdl:documentation>One card by id.</wsdl:documentation>
+      <wsdl:input message="tns:GetCardIn"/>
+      <wsdl:output message="tns:GetCardOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateCard">
+      <wsdl:documentation>Create a card: validated and run through the same rules as REST, kept in your session token.</wsdl:documentation>
+      <wsdl:input message="tns:CreateCardIn"/>
+      <wsdl:output message="tns:CreateCardOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateCard">
+      <wsdl:documentation>Change the fields given (the others stay as they are).</wsdl:documentation>
+      <wsdl:input message="tns:UpdateCardIn"/>
+      <wsdl:output message="tns:UpdateCardOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteCard">
+      <wsdl:documentation>Delete one; answers what was removed.</wsdl:documentation>
+      <wsdl:input message="tns:DeleteCardIn"/>
+      <wsdl:output message="tns:DeleteCardOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListTransactions">
+      <wsdl:documentation>A page of transactions, filtered, searched and sorted like the REST list.</wsdl:documentation>
+      <wsdl:input message="tns:ListTransactionsIn"/>
+      <wsdl:output message="tns:ListTransactionsOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetTransaction">
+      <wsdl:documentation>One transaction by id.</wsdl:documentation>
+      <wsdl:input message="tns:GetTransactionIn"/>
+      <wsdl:output message="tns:GetTransactionOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateTransaction">
+      <wsdl:documentation>Create a transaction: validated and run through the same rules as REST, kept in your session token.</wsdl:documentation>
+      <wsdl:input message="tns:CreateTransactionIn"/>
+      <wsdl:output message="tns:CreateTransactionOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateTransaction">
+      <wsdl:documentation>Change the fields given (the others stay as they are).</wsdl:documentation>
+      <wsdl:input message="tns:UpdateTransactionIn"/>
+      <wsdl:output message="tns:UpdateTransactionOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteTransaction">
+      <wsdl:documentation>Delete one; answers what was removed.</wsdl:documentation>
+      <wsdl:input message="tns:DeleteTransactionIn"/>
+      <wsdl:output message="tns:DeleteTransactionOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListTransfers">
+      <wsdl:documentation>A page of transfers, filtered, searched and sorted like the REST list.</wsdl:documentation>
+      <wsdl:input message="tns:ListTransfersIn"/>
+      <wsdl:output message="tns:ListTransfersOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetTransfer">
+      <wsdl:documentation>One transfer by id.</wsdl:documentation>
+      <wsdl:input message="tns:GetTransferIn"/>
+      <wsdl:output message="tns:GetTransferOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateTransfer">
+      <wsdl:documentation>Create a transfer: validated and run through the same rules as REST, kept in your session token.</wsdl:documentation>
+      <wsdl:input message="tns:CreateTransferIn"/>
+      <wsdl:output message="tns:CreateTransferOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateTransfer">
+      <wsdl:documentation>Change the fields given (the others stay as they are).</wsdl:documentation>
+      <wsdl:input message="tns:UpdateTransferIn"/>
+      <wsdl:output message="tns:UpdateTransferOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteTransfer">
+      <wsdl:documentation>Delete one; answers what was removed.</wsdl:documentation>
+      <wsdl:input message="tns:DeleteTransferIn"/>
+      <wsdl:output message="tns:DeleteTransferOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="ListFxRates">
+      <wsdl:documentation>A page of fx rates, filtered, searched and sorted like the REST list.</wsdl:documentation>
+      <wsdl:input message="tns:ListFxRatesIn"/>
+      <wsdl:output message="tns:ListFxRatesOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetFxRate">
+      <wsdl:documentation>One fx rate by id.</wsdl:documentation>
+      <wsdl:input message="tns:GetFxRateIn"/>
+      <wsdl:output message="tns:GetFxRateOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="CreateFxRate">
+      <wsdl:documentation>Create a fx rate: validated and run through the same rules as REST, kept in your session token.</wsdl:documentation>
+      <wsdl:input message="tns:CreateFxRateIn"/>
+      <wsdl:output message="tns:CreateFxRateOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateFxRate">
+      <wsdl:documentation>Change the fields given (the others stay as they are).</wsdl:documentation>
+      <wsdl:input message="tns:UpdateFxRateIn"/>
+      <wsdl:output message="tns:UpdateFxRateOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteFxRate">
+      <wsdl:documentation>Delete one; answers what was removed.</wsdl:documentation>
+      <wsdl:input message="tns:DeleteFxRateIn"/>
+      <wsdl:output message="tns:DeleteFxRateOut"/>
+      <wsdl:fault name="ServiceFault" message="tns:ServiceFault"/>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="BankSoap" type="tns:BankPortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListCustomers">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/ListCustomers" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetCustomer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/GetCustomer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateCustomer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/CreateCustomer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateCustomer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/UpdateCustomer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteCustomer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/DeleteCustomer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListAccounts">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/ListAccounts" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/GetAccount" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateAccount">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/CreateAccount" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateAccount">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/UpdateAccount" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteAccount">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/DeleteAccount" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListCards">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/ListCards" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetCard">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/GetCard" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateCard">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/CreateCard" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateCard">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/UpdateCard" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteCard">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/DeleteCard" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListTransactions">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/ListTransactions" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetTransaction">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/GetTransaction" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateTransaction">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/CreateTransaction" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateTransaction">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/UpdateTransaction" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteTransaction">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/DeleteTransaction" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListTransfers">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/ListTransfers" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetTransfer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/GetTransfer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateTransfer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/CreateTransfer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateTransfer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/UpdateTransfer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteTransfer">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/DeleteTransfer" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListFxRates">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/ListFxRates" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetFxRate">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/GetFxRate" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateFxRate">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/CreateFxRate" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateFxRate">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/UpdateFxRate" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteFxRate">
+      <soap:operation soapAction="https://sondahub.com/soap/bank/DeleteFxRate" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:binding name="BankSoap12" type="tns:BankPortType">
+    <soap12:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ListCustomers">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/ListCustomers" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetCustomer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/GetCustomer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateCustomer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/CreateCustomer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateCustomer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/UpdateCustomer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteCustomer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/DeleteCustomer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListAccounts">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/ListAccounts" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetAccount">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/GetAccount" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateAccount">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/CreateAccount" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateAccount">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/UpdateAccount" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteAccount">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/DeleteAccount" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListCards">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/ListCards" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetCard">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/GetCard" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateCard">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/CreateCard" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateCard">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/UpdateCard" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteCard">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/DeleteCard" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListTransactions">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/ListTransactions" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetTransaction">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/GetTransaction" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateTransaction">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/CreateTransaction" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateTransaction">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/UpdateTransaction" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteTransaction">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/DeleteTransaction" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListTransfers">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/ListTransfers" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetTransfer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/GetTransfer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateTransfer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/CreateTransfer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateTransfer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/UpdateTransfer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteTransfer">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/DeleteTransfer" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListFxRates">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/ListFxRates" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="GetFxRate">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/GetFxRate" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="CreateFxRate">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/CreateFxRate" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="UpdateFxRate">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/UpdateFxRate" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="DeleteFxRate">
+      <soap12:operation soapAction="https://sondahub.com/soap/bank/DeleteFxRate" style="document" soapActionRequired="false"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="ServiceFault"><soap12:fault name="ServiceFault" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="BankService">
+    <wsdl:port name="BankSoap" binding="tns:BankSoap"><soap:address location="https://api.sondahub.com/soap/bank"/></wsdl:port>
+    <wsdl:port name="BankSoap12" binding="tns:BankSoap12"><soap12:address location="https://api.sondahub.com/soap/bank"/></wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>
