@@ -41,7 +41,7 @@ void BankApp::recordTransaction(Console& console, const Nullable<Id>& accountId)
     Transaction draft;
     draft.accountId = accountId ? *accountId : console.askId("Account id");
     const Account account = services_.accounts.get(*draft.accountId);
-    console.dim("  " + text(account.number) + " \xC2\xB7 " + text(account.currency) +
+    console.dim("  " + services::accountLabel(account) + " \xC2\xB7 " + text(account.currency) +
                 " \xC2\xB7 balance " + money(account.balance, account.currency));
     draft.type = console.askChoice("Type", enums::transactionTypes());
     console.dim("  negative takes money out of the account, positive puts it in");

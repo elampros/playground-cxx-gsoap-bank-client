@@ -17,6 +17,11 @@ std::string label(const Account& account, Id id) {
 
 } // namespace
 
+std::string accountLabel(const Account& account) {
+    if (account.number) { return *account.number; }
+    return account.id ? "account " + idText(*account.id) : std::string("the new account");
+}
+
 Account AccountService::open(const Account& draft) {
     Validator check;
     check.requirePresent(draft.customerId, "customer_id");
@@ -43,8 +48,12 @@ Account AccountService::open(const Account& draft) {
     clean.updatedAt = null;
     clean.number = null;
     clean.iban = null;
-    clean.balance = null;
-    clean.available = null;
+    // An account opens active and empty. These are opening values, not money
+    // moved: the test service leaves them unset, and then refuses transfers.
+    clean.status = draft.status.valueOr("active");
+    clean.balance = 0.0;
+    clean.available = *draft.type == "credit" ? draft.creditLimit.valueOr(0.0) : 0.0;
+    clean.openedAt = toDate(clock_());
     return gateway().create(clean);
 }
 

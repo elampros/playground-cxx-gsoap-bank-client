@@ -135,6 +135,21 @@ BANK_TEST(CustomerWrites, deletesWithoutAccounts) {
 
 // ---------------------------------------------------------------- accounts
 
+BANK_TEST(AccountWrites, opensActiveEmptyAndToday) {
+    Fixture f;
+    Account draft;
+    draft.customerId = Id(3);
+    draft.type = std::string("credit");
+    draft.creditLimit = 2000.0;
+    f.services.accounts.open(draft);
+    BANK_REQUIRE_EQUAL(f.gateway.accountStore.created.size(), static_cast<std::size_t>(1));
+    const Account& sent = f.gateway.accountStore.created[0];
+    BANK_CHECK_EQUAL(sent.status.valueOr(""), std::string("active"));
+    BANK_CHECK_EQUAL(sent.balance.valueOr(-1), 0.0);
+    BANK_CHECK_EQUAL(sent.available.valueOr(-1), 2000.0);  // credit left
+    BANK_CHECK_EQUAL(sent.openedAt.valueOr(""), std::string("2026-12-07"));
+}
+
 BANK_TEST(AccountWrites, moneyDoesNotChangeByEditing) {
     Fixture f;
     f.gateway.accountStore.put(account(2, "EUR", 100));

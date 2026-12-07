@@ -149,7 +149,8 @@ BANK_TEST(Accounts, openDoesNotSendBalances) {
     draft.iban = std::string("GR00");
     services.accounts.open(draft);
     BANK_REQUIRE_EQUAL(gateway.accountStore.created.size(), static_cast<std::size_t>(1));
-    BANK_CHECK(gateway.accountStore.created[0].balance.isNull());
+    // An account opens empty, whatever the draft says.
+    BANK_CHECK_EQUAL(gateway.accountStore.created[0].balance.valueOr(-1), 0.0);
     BANK_CHECK(gateway.accountStore.created[0].iban.isNull());
 }
 

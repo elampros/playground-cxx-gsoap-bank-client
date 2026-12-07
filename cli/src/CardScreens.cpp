@@ -43,7 +43,7 @@ void BankApp::issueCard(Console& console, const Nullable<Id>& accountId) {
     Card draft;
     draft.accountId = accountId ? *accountId : console.askId("Account id");
     const Account account = services_.accounts.get(*draft.accountId);
-    console.dim("  " + text(account.number) + " \xC2\xB7 " + text(account.type) + " \xC2\xB7 " +
+    console.dim("  " + services::accountLabel(account) + " \xC2\xB7 " + text(account.type) + " \xC2\xB7 " +
                 text(account.currency) + " \xC2\xB7 customer " + number(account.customerId));
     // The card goes to whoever holds the account.
     draft.customerId = account.customerId;

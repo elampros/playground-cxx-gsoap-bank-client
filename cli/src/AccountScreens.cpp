@@ -48,7 +48,7 @@ void BankApp::openAccount(Console& console, Id id) {
 void BankApp::transactionsOfAccount(Console& console, Id accountId) {
     const Account account = services_.accounts.get(accountId);
     ListBrowser<Transaction>(
-        "Transactions of " + account.number.valueOr("account " + idText(accountId)),
+        "Transactions of " + services::accountLabel(account),
         [this, accountId](const ListQuery& q) { return services_.accounts.transactionsOf(accountId, q); },
         [this](Console& c, Id id) { openTransaction(c, id); }, options_.pageSize)
         .run(console);
@@ -57,7 +57,7 @@ void BankApp::transactionsOfAccount(Console& console, Id accountId) {
 void BankApp::cardsOfAccount(Console& console, Id accountId) {
     const Account account = services_.accounts.get(accountId);
     ListBrowser<Card>(
-        "Cards of " + account.number.valueOr("account " + idText(accountId)),
+        "Cards of " + services::accountLabel(account),
         [this, accountId](const ListQuery& q) { return services_.accounts.cardsOf(accountId, q); },
         [this](Console& c, Id id) { openCard(c, id); }, options_.pageSize)
         .run(console);
@@ -82,14 +82,14 @@ void BankApp::openNewAccount(Console& console) {
         return;
     }
     const Account opened = services_.accounts.open(draft);
-    console.success("Opened account " + number(opened.id) + " (" + text(opened.number) + ").");
+    console.success("Opened account " + number(opened.id) + " (" + services::accountLabel(opened) + ").");
     showRecord(console, opened, "Account " + number(opened.id));
     console.pause();
 }
 
 void BankApp::editAccount(Console& console, Id id) {
     const Account current = services_.accounts.get(id);
-    console.heading("Edit account " + text(current.number) + " \xC2\xB7 Enter keeps a value");
+    console.heading("Edit account " + services::accountLabel(current) + " \xC2\xB7 Enter keeps a value");
     console.dim("Balances change only through transactions and transfers.");
     Account changes;
     ChangeSet changeSet;
@@ -107,20 +107,20 @@ void BankApp::editAccount(Console& console, Id id) {
 
 void BankApp::closeAccount(Console& console, Id id) {
     const Account current = services_.accounts.get(id);
-    if (!console.confirm("Close " + text(current.number) + " (balance " +
+    if (!console.confirm("Close " + services::accountLabel(current) + " (balance " +
                          money(current.balance, current.currency) + ")?")) {
         return;
     }
     Account changes;
     changes.status = std::string("closed");
     services_.accounts.update(id, changes);
-    console.success(text(current.number) + " is closed.");
+    console.success(services::accountLabel(current) + " is closed.");
 }
 
 bool BankApp::deleteAccount(Console& console, Id id) {
     const Account current = services_.accounts.get(id);
     showRecord(console, current, "Delete account " + idText(id));
-    if (!confirmDelete(console, text(current.number), id)) { return false; }
+    if (!confirmDelete(console, services::accountLabel(current), id)) { return false; }
     services_.accounts.remove(id);
     console.success("Account " + idText(id) + " deleted.");
     return true;

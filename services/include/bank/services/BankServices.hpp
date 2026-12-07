@@ -21,7 +21,7 @@ public:
     /// `clock` gives "now" for defaults (booked_at, as_of, card expiry).
     explicit BankServices(BankGateway& gateway, const Clock& clock = systemClock())
         : customers(gateway),
-          accounts(gateway),
+          accounts(gateway, clock),
           cards(gateway, clock),
           transactions(gateway, clock),
           transfers(gateway),

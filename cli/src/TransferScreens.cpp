@@ -41,20 +41,20 @@ void BankApp::newTransfer(Console& console) {
 
     request.fromAccountId = console.askId("From account id");
     const Account from = services_.accounts.get(request.fromAccountId);
-    console.dim("  " + text(from.number) + " \xC2\xB7 " + text(from.type) + " \xC2\xB7 available " +
+    console.dim("  " + services::accountLabel(from) + " \xC2\xB7 " + text(from.type) + " \xC2\xB7 available " +
                 money(from.available, from.currency));
 
     request.toAccountId = console.askId("To account id");
     const Account to = services_.accounts.get(request.toAccountId);
-    console.dim("  " + text(to.number) + " \xC2\xB7 " + text(to.type) + " \xC2\xB7 " +
+    console.dim("  " + services::accountLabel(to) + " \xC2\xB7 " + text(to.type) + " \xC2\xB7 " +
                 text(to.currency));
 
     request.amount = console.askAmount("Amount" + (from.currency ? " in " + *from.currency : std::string()));
     request.description = console.askOptionalText("Description");
 
     console.blank();
-    console.info("Move " + money(request.amount, from.currency) + " from " + text(from.number) +
-                 " to " + text(to.number) + "?");
+    console.info("Move " + money(request.amount, from.currency) + " from " + services::accountLabel(from) +
+                 " to " + services::accountLabel(to) + "?");
     if (!console.confirm("Make the transfer?")) {
         console.warning("Nothing was moved.");
         return;

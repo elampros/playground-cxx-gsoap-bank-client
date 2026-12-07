@@ -1,5 +1,7 @@
 #include "bank/services/TransferService.hpp"
 
+#include "bank/services/AccountService.hpp"
+
 #include <cmath>
 #include <iomanip>
 #include <sstream>
@@ -35,8 +37,8 @@ Transfer TransferService::transfer(const TransferRequest& request) {
     const Account from = accounts_.get(request.fromAccountId);
     const Account to = accounts_.get(request.toAccountId);
 
-    const std::string fromLabel = from.number.valueOr("account " + std::to_string(request.fromAccountId));
-    const std::string toLabel = to.number.valueOr("account " + std::to_string(request.toAccountId));
+    const std::string fromLabel = accountLabel(from);
+    const std::string toLabel = accountLabel(to);
 
     if (from.status.valueOr("active") != "active") {
         refuse(fromLabel + " is " + *from.status + ": it cannot send money");
